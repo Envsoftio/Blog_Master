@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -85,6 +86,9 @@ var projectWorkspaceRemovalMigration string
 //go:embed migrations/0026_global_people_directory.sql
 var globalPeopleDirectoryMigration string
 
+//go:embed migrations/0027_asset_variant_delete_guard.sql
+var assetVariantDeleteGuardMigration string
+
 type migration struct {
 	version            string
 	statements         string
@@ -92,7 +96,18 @@ type migration struct {
 }
 
 func OpenSQLite(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path)
+	// These PRAGMAs are connection-local. Put them in the driver DSN so they are
+	// applied to every physical connection, including replacements created after
+	// ConnMaxLifetime expires. Running them only through db.Exec configures one
+	// pooled connection and can silently leave a replacement with foreign keys
+	// disabled.
+	query := url.Values{}
+	query.Add("_pragma", "foreign_keys(1)")
+	query.Add("_pragma", "busy_timeout(5000)")
+	query.Add("_pragma", "synchronous(NORMAL)")
+	dsn := path + "?" + query.Encode()
+
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -147,6 +162,7 @@ func Migrate(db *sql.DB) error {
 		{version: "0024_project_solo_owner_approval", statements: projectSoloOwnerApprovalMigration},
 		{version: "0025_project_workspace_removal", statements: projectWorkspaceRemovalMigration, disableForeignKeys: true},
 		{version: "0026_global_people_directory", statements: globalPeopleDirectoryMigration, disableForeignKeys: true},
+		{version: "0027_asset_variant_delete_guard", statements: assetVariantDeleteGuardMigration},
 	}
 	for _, item := range migrations {
 		if err := applyMigration(db, item); err != nil {

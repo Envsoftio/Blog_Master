@@ -20,6 +20,67 @@ func testDatabase(t *testing.T) *sql.DB {
 	return db
 }
 
+func TestOpenSQLiteAppliesConnectionPragmasAfterConnectionReplacement(t *testing.T) {
+	db, err := OpenSQLite(filepath.Join(t.TempDir(), "replacement.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	// Returning a connection to a pool with no idle capacity closes it. Each
+	// query below must therefore open and configure a replacement connection.
+	db.SetMaxIdleConns(0)
+	for attempt := 0; attempt < 3; attempt++ {
+		var foreignKeys, busyTimeout, synchronous int
+		if err := db.QueryRow(`
+			SELECT
+				(SELECT foreign_keys FROM pragma_foreign_keys),
+				(SELECT timeout FROM pragma_busy_timeout),
+				(SELECT synchronous FROM pragma_synchronous)
+		`).Scan(&foreignKeys, &busyTimeout, &synchronous); err != nil {
+			t.Fatal(err)
+		}
+		if foreignKeys != 1 || busyTimeout != 5000 || synchronous != 1 {
+			t.Fatalf(
+				"expected replacement connection pragmas foreign_keys=1 busy_timeout=5000 synchronous=1, got %d %d %d",
+				foreignKeys,
+				busyTimeout,
+				synchronous,
+			)
+		}
+	}
+}
+
+func TestAssetVariantDeleteGuardWorksWithoutForeignKeyEnforcement(t *testing.T) {
+	db := testDatabase(t)
+	if _, err := db.Exec(`
+		INSERT INTO users(id, email_normalized, status)
+		VALUES ('owner', 'owner@example.test', 'active');
+		INSERT INTO projects(id, slug, name, public_project_key, created_by)
+		VALUES ('project-a', 'project-a', 'Project A', 'public-a', 'owner');
+		INSERT INTO assets(id, project_id, object_key, filename, mime_type, byte_size, created_by)
+		VALUES ('asset-a', 'project-a', 'media/asset-a.jpg', 'asset-a.jpg', 'image/jpeg', 128, 'owner');
+		INSERT INTO asset_variants(id, project_id, asset_id, variant_name, object_key, mime_type, byte_size)
+		VALUES ('variant-a', 'project-a', 'asset-a', 'square_1x1', 'media/variant-a.jpg', 'image/jpeg', 64);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM assets WHERE id = 'asset-a'`); err != nil {
+		t.Fatal(err)
+	}
+
+	var variants int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM asset_variants WHERE asset_id = 'asset-a'`).Scan(&variants); err != nil {
+		t.Fatal(err)
+	}
+	if variants != 0 {
+		t.Fatalf("expected delete guard to remove asset variants with foreign keys disabled, got %d", variants)
+	}
+}
+
 func legacyLocaleInitialMigration(t *testing.T) string {
 	t.Helper()
 	legacy := initialMigration

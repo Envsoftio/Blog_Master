@@ -621,7 +621,22 @@ func (s *Store) DeleteMediaAsset(ctx context.Context, userID, projectID, assetID
 	if err := s.requireContentWrite(ctx, userID, projectID); err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `DELETE FROM assets WHERE project_id = ? AND id = ?`, projectID, assetID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Do not rely solely on SQLite's connection-local foreign-key setting for
+	// cleanup. Keeping both deletes in one transaction prevents orphan variants
+	// even if a maintenance client has disabled foreign-key enforcement.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM asset_variants
+		WHERE project_id = ? AND asset_id = ?
+	`, projectID, assetID); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM assets WHERE project_id = ? AND id = ?`, projectID, assetID)
 	if err != nil {
 		return err
 	}
@@ -630,7 +645,7 @@ func (s *Store) DeleteMediaAsset(ctx context.Context, userID, projectID, assetID
 	} else if changed != 1 {
 		return sql.ErrNoRows
 	}
-	return nil
+	return tx.Commit()
 }
 
 // AssertMediaAssetDeletable checks every currently supported asset reference

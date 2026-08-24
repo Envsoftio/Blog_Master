@@ -224,6 +224,14 @@ func TestAdminMediaUploadCompletionScansAndCreatesVariants(t *testing.T) {
 	if mediaStorage.deletes[created.Data.ObjectKey] != 1 {
 		t.Fatalf("expected processed original cleanup, got %#v", mediaStorage.deletes)
 	}
+	// Exercise the explicit transaction cleanup without either database-level
+	// cascade defense masking a regression in the store operation.
+	if _, err := db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TRIGGER assets_variant_delete_guard`); err != nil {
+		t.Fatal(err)
+	}
 	deleteResponse := mustTest(t, server, newMemberMutationRequest(
 		http.MethodDelete,
 		"/api/v1/projects/"+project.ID+"/media/"+created.Data.ID,
@@ -246,6 +254,16 @@ func TestAdminMediaUploadCompletionScansAndCreatesVariants(t *testing.T) {
 	}
 	if _, err := server.store.GetMediaAsset(context.Background(), login.userID, project.ID, created.Data.ID); err == nil {
 		t.Fatal("expected ready image media row to be removed after B2 objects")
+	}
+	var remainingVariants int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM asset_variants WHERE asset_id = ?`, created.Data.ID).Scan(&remainingVariants); err != nil {
+		t.Fatal(err)
+	}
+	if remainingVariants != 0 {
+		t.Fatalf("expected explicit asset deletion to remove all variants with foreign keys disabled, got %d", remainingVariants)
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
 	}
 }
 
