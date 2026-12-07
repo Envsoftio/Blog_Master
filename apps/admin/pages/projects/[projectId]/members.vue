@@ -237,29 +237,42 @@
       </form>
     </div>
 
-    <div v-if="passwordResetOpen" class="member-dialog-backdrop" @click.self="cancelPasswordReset">
+    <div v-else-if="passwordResetMember" class="member-dialog-backdrop" @click.self="cancelPasswordReset">
       <form class="member-dialog surface" role="dialog" aria-modal="true" aria-labelledby="member-password-reset-title" @submit.prevent="submitPasswordReset">
         <div class="member-panel__header">
           <span class="member-panel__icon member-panel__icon--blue"><KeyRound :size="18" /></span>
           <div>
-            <span>Account access</span>
             <h2 id="member-password-reset-title">Reset password</h2>
           </div>
         </div>
-        <p>{{ passwordResetMember?.email }}</p>
+        <p>Set a new password for <strong>{{ passwordResetMember.email }}</strong>. They’ll be signed out of all active sessions.</p>
         <p v-if="passwordResetError" class="ui-alert ui-alert--danger" role="alert">{{ passwordResetError }}</p>
-        <label class="field">
-          <span>New password</span>
-          <input ref="passwordResetInput" v-model="passwordResetForm.password" type="password" autocomplete="new-password" required minlength="15" maxlength="128">
-        </label>
-        <label class="field">
-          <span>Confirm password</span>
-          <input v-model="passwordResetForm.confirmation" type="password" autocomplete="new-password" required minlength="15" maxlength="128">
-        </label>
+        <div class="field">
+          <label for="member-new-password">New password</label>
+          <div class="member-password-input">
+            <input id="member-new-password" ref="passwordResetInput" v-model="passwordResetForm.password" :type="passwordVisible ? 'text' : 'password'" autocomplete="new-password" aria-describedby="member-password-length" required :disabled="passwordResetPending">
+            <button class="icon-button" type="button" :aria-label="passwordVisible ? 'Hide new password' : 'Show new password'" :title="passwordVisible ? 'Hide new password' : 'Show new password'" @click="passwordVisible = !passwordVisible">
+              <EyeOff v-if="passwordVisible" :size="16" aria-hidden="true" />
+              <Eye v-else :size="16" aria-hidden="true" />
+            </button>
+          </div>
+          <small id="member-password-length">Use {{ passwordMinLength }} to {{ passwordMaxLength }} characters<span v-if="passwordLength"> ({{ passwordLength }} entered)</span>.</small>
+        </div>
+        <div class="field">
+          <label for="member-confirm-password">Confirm password</label>
+          <div class="member-password-input">
+            <input id="member-confirm-password" v-model="passwordResetForm.confirmation" :type="confirmationVisible ? 'text' : 'password'" autocomplete="new-password" :aria-describedby="passwordMismatch ? 'member-password-mismatch' : undefined" :aria-invalid="passwordMismatch" required :disabled="passwordResetPending">
+            <button class="icon-button" type="button" :aria-label="confirmationVisible ? 'Hide confirmation password' : 'Show confirmation password'" :title="confirmationVisible ? 'Hide confirmation password' : 'Show confirmation password'" @click="confirmationVisible = !confirmationVisible">
+              <EyeOff v-if="confirmationVisible" :size="16" aria-hidden="true" />
+              <Eye v-else :size="16" aria-hidden="true" />
+            </button>
+          </div>
+          <small v-if="passwordMismatch" id="member-password-mismatch" class="member-password-mismatch">Passwords do not match.</small>
+        </div>
         <div class="member-dialog__actions">
-          <button class="button" type="button" :disabled="Boolean(passwordResetMember && actionPending[passwordResetMember.userId] === 'reset')" @click="cancelPasswordReset">Cancel</button>
-          <button class="button button--primary" type="submit" :disabled="!canSubmitPasswordReset || Boolean(passwordResetMember && actionPending[passwordResetMember.userId] === 'reset')">
-            <LoaderCircle v-if="passwordResetMember && actionPending[passwordResetMember.userId] === 'reset'" class="spin" :size="16" />Reset password
+          <button class="button" type="button" :disabled="passwordResetPending" @click="cancelPasswordReset">Cancel</button>
+          <button class="button button--primary" type="submit" :disabled="!canSubmitPasswordReset || passwordResetPending">
+            <LoaderCircle v-if="passwordResetPending" class="spin" :size="16" />Reset password
           </button>
         </div>
       </form>
@@ -272,6 +285,8 @@ import {
   CalendarClock,
   Clock3,
   Copy,
+  Eye,
+  EyeOff,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
@@ -328,18 +343,27 @@ const reauthenticationError = ref('')
 const reauthenticating = ref(false)
 const reauthenticationInput = ref<HTMLInputElement | null>(null)
 const pendingProtectedAction = ref<PendingProtectedAction | null>(null)
-const passwordResetOpen = ref(false)
+const passwordMinLength = 15
+const passwordMaxLength = 128
 const passwordResetMember = ref<AdminProjectMember | null>(null)
 const passwordResetInput = ref<HTMLInputElement | null>(null)
 const passwordResetError = ref('')
 const passwordResetForm = reactive({ password: '', confirmation: '' })
+const passwordVisible = ref(false)
+const confirmationVisible = ref(false)
 const form = reactive({ email: '', role: 'writer', expiresAt: '' })
 
 const canManageMembers = computed(() => project.value?.status === 'active' && ['project_owner', 'project_admin'].includes(project.value?.role || ''))
 const canManageOwnership = computed(() => project.value?.role === 'project_owner')
 const canInvite = computed(() => canManageMembers.value && Boolean(form.email.trim() && form.role) && (form.role !== 'project_owner' || canManageOwnership.value))
 const invitationURL = computed(() => invitationToken.value && import.meta.client ? `${window.location.origin}/invitations/${encodeURIComponent(invitationToken.value.token)}` : '')
-const canSubmitPasswordReset = computed(() => passwordResetForm.password.length >= 15 && passwordResetForm.password.length <= 128 && passwordResetForm.password === passwordResetForm.confirmation)
+const passwordLength = computed(() => Array.from(passwordResetForm.password).length)
+const passwordMismatch = computed(() => Boolean(passwordResetForm.confirmation) && passwordResetForm.password !== passwordResetForm.confirmation)
+const canSubmitPasswordReset = computed(() => passwordLength.value >= passwordMinLength
+  && passwordLength.value <= passwordMaxLength
+  && passwordResetForm.password === passwordResetForm.confirmation)
+const passwordResetPending = computed(() => !!passwordResetMember.value && actionPending[passwordResetMember.value.userId] === 'reset')
+const canFocusPasswordReset = computed(() => !!passwordResetMember.value && !reauthenticationOpen.value && !passwordResetPending.value)
 const filteredMembers = computed(() => {
   const term = search.value.toLowerCase()
   return members.value.filter(member => {
@@ -365,8 +389,8 @@ watch(reauthenticationOpen, async (open) => {
   reauthenticationInput.value?.focus()
 })
 
-watch(passwordResetOpen, async (open) => {
-  if (!open) return
+watch(canFocusPasswordReset, async (canFocus) => {
+  if (!canFocus) return
   await nextTick()
   passwordResetInput.value?.focus()
 })
@@ -492,18 +516,10 @@ function canResetPassword(member: AdminProjectMember) {
 function openPasswordReset(member: AdminProjectMember) {
   if (!canResetPassword(member)) return
   passwordResetMember.value = member
-  passwordResetForm.password = ''
-  passwordResetForm.confirmation = ''
-  passwordResetError.value = ''
-  passwordResetOpen.value = true
 }
 
 async function submitPasswordReset() {
-  if (!passwordResetMember.value) return
-  if (!canSubmitPasswordReset.value) {
-    passwordResetError.value = passwordResetForm.password !== passwordResetForm.confirmation ? 'Passwords do not match.' : 'Password must be between 15 and 128 characters.'
-    return
-  }
+  if (!passwordResetMember.value || !canSubmitPasswordReset.value || passwordResetPending.value) return
   await performPasswordReset(passwordResetMember.value)
 }
 
@@ -518,7 +534,11 @@ async function performPasswordReset(member: AdminProjectMember) {
     delete actionPending[member.userId]
     cancelPasswordReset()
   } catch (error) {
-    if (queueReauthentication(error, `reset the password for ${member.email}`, () => performPasswordReset(member))) return
+    if (queueReauthentication(error, `reset the password for ${member.email}`, () => performPasswordReset(member))) {
+      passwordVisible.value = false
+      confirmationVisible.value = false
+      return
+    }
     passwordResetError.value = normalizeAPIError(error, 'Could not reset password.')
   } finally {
     delete actionPending[member.userId]
@@ -526,11 +546,12 @@ async function performPasswordReset(member: AdminProjectMember) {
 }
 
 function cancelPasswordReset() {
-  if (passwordResetMember.value && actionPending[passwordResetMember.value.userId] === 'reset') return
-  passwordResetOpen.value = false
+  if (passwordResetPending.value) return
   passwordResetMember.value = null
   passwordResetForm.password = ''
   passwordResetForm.confirmation = ''
+  passwordVisible.value = false
+  confirmationVisible.value = false
   passwordResetError.value = ''
 }
 
@@ -749,9 +770,15 @@ function apiProblem(error: unknown) {
 .loading-surface { display: flex; min-height: 130px; align-items: center; justify-content: center; gap: 9px; color: var(--text-soft); }
 .member-dialog-backdrop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgb(15 23 42 / 0.48); }
 .member-dialog { width: min(440px, 100%); padding-bottom: 14px; box-shadow: var(--shadow-md); }
-.member-dialog > p { margin: 14px 14px 0; color: var(--text-soft); font-size: 13px; }
+.member-dialog > p { margin: 14px 14px 0; color: var(--text-soft); font-size: 13px; overflow-wrap: anywhere; }
 .member-dialog > .ui-alert { color: var(--danger); }
 .member-dialog > .field { margin: 14px 14px 0; }
+.member-dialog .field label { font-size: 14px; font-weight: 600; }
+.member-dialog .field small { color: var(--text-soft); font-size: 12px; }
+.member-dialog .field .member-password-mismatch { color: var(--danger); }
+.member-password-input { position: relative; display: flex; align-items: center; }
+.member-password-input input { min-height: 44px; padding-right: 48px; }
+.member-password-input .icon-button { position: absolute; right: 4px; color: var(--text-soft); }
 .member-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; margin: 16px 14px 0; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

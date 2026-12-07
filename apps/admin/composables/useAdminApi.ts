@@ -23,6 +23,7 @@ export type AdminProject = {
   status: string
   publicProjectKey?: string
   primaryDomain?: string
+  verifiedDomains?: string[]
   blogBasePath: string
   timezone?: string
   role: string
@@ -665,6 +666,10 @@ export function useAdminApi() {
     return await request<APIEnvelope<ProjectDeletionImpact>>(`/api/v1/projects/${projectID}/deletion-impact`)
   }
 
+  async function deleteProject(projectID: string) {
+    await request(`/api/v1/projects/${projectID}`, await withCSRF({ method: 'DELETE' }))
+  }
+
   async function listMembers(projectID: string, cursor = '', limit = 50) {
     return normalizeAPIListEnvelope(await request<APIListEnvelope<AdminProjectMember>>(`/api/v1/projects/${projectID}/members`, {
       query: { limit, ...(cursor ? { cursor } : {}) }
@@ -1041,6 +1046,7 @@ export function useAdminApi() {
     updateProject,
     projectAction,
     projectDeletionImpact,
+    deleteProject,
     listMembers,
     inviteMember,
     updateMember,

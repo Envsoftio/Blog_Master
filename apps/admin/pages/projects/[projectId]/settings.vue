@@ -1,265 +1,155 @@
 <template>
-  <section class="min-h-screen">
-    <header class="border-b border-[#d7ded8] bg-white px-6 py-4 dark:border-[#343a38] dark:bg-[#202422]">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <div class="flex min-w-0 items-center gap-3">
-          <NuxtLink
-            class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#c9d4cc] bg-white text-[#28342d] hover:bg-[#eef5f1] dark:border-[#414a45] dark:bg-[#252b28] dark:text-[#eef4ef]"
-            to="/projects"
-            title="Back to projects"
-            aria-label="Back to projects"
-          >
-            <ArrowLeft class="h-4 w-4" />
-          </NuxtLink>
-          <div class="min-w-0">
-            <p class="truncate text-sm text-[#5d6a61] dark:text-[#aeb8b0]">{{ project?.name || 'Project' }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#c9d4cc] bg-white text-[#28342d] hover:bg-[#eef5f1] disabled:opacity-50 dark:border-[#414a45] dark:bg-[#252b28] dark:text-[#eef4ef]"
-            type="button"
-            title="Refresh"
-            aria-label="Refresh"
-            :disabled="pending"
-            @click="refresh"
-          >
-            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': pending }" />
-          </button>
-          <button
-            class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#c9d4cc] bg-white text-[#28342d] hover:bg-[#fff4df] dark:border-[#414a45] dark:bg-[#252b28] dark:text-[#eef4ef]"
-            type="button"
-            title="Log out"
-            aria-label="Log out"
-            @click="logout"
-          >
-            <LogOut class="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <div class="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-[220px_1fr]">
-      <ProjectNav :project-id="projectID" :project="project" active="settings" />
-
-      <div class="space-y-5">
-        <p v-if="errorMessage" class="rounded-md border border-[#edc6c2] bg-[#fff4f2] px-4 py-3 text-sm text-[#9b2d23] dark:border-[#6d352f] dark:bg-[#2a1c1a] dark:text-[#ffc4bd]" role="alert">
-          {{ errorMessage }}
-        </p>
-        <p v-if="successMessage" class="rounded-md border border-[#b9dcc9] bg-[#edf9f1] px-4 py-3 text-sm text-[#165a4a] dark:border-[#2d644a] dark:bg-[#13261e] dark:text-[#aee4d0]">
-          {{ successMessage }}
-        </p>
-
-        <div v-if="pending" class="flex items-center gap-3 rounded-lg border border-[#cfd8d1] bg-white p-5 text-sm text-[#58625c] dark:border-[#3f4843] dark:bg-[#202522] dark:text-[#bec7c1]">
-          <LoaderCircle class="h-4 w-4 animate-spin" />
-          Loading project settings
-        </div>
-
-        <div v-else class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <form class="space-y-5 rounded-lg border border-[#cfd8d1] bg-white p-5 shadow-sm dark:border-[#3f4843] dark:bg-[#202522]" @submit.prevent="saveProject">
-            <div class="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p class="text-sm text-[#5d6a61] dark:text-[#aeb8b0]">Project defaults</p>
-                <h2 class="mt-1 text-xl font-semibold tracking-normal">Tenant and SEO configuration</h2>
-              </div>
-              <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="statusClass(project?.status || '')">{{ project?.status || 'unknown' }}</span>
-            </div>
-
-            <div class="grid gap-4 md:grid-cols-2">
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Name</span>
-                <input v-model.trim="form.name" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" required :disabled="!canManageProject" />
-              </label>
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Public key</span>
-                <input :value="project?.publicProjectKey || ''" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 font-mono text-sm dark:border-[#4b5650] dark:bg-[#171b18]" disabled />
-              </label>
-            </div>
-
-            <div class="grid gap-4 md:grid-cols-2">
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Primary domain</span>
-                <input v-model.trim="form.primaryDomain" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" :disabled="!canManageProject" />
-              </label>
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Blog base path</span>
-                <input v-model.trim="form.blogBasePath" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" required :disabled="!canManageProject" />
-              </label>
-            </div>
-
-            <label class="block space-y-2">
-              <span class="text-sm font-medium">Verified domains</span>
-              <textarea v-model.trim="form.verifiedDomains" class="min-h-24 w-full rounded-md border border-[#bfcac3] px-3 py-2 font-mono text-sm dark:border-[#4b5650] dark:bg-[#171b18]" :disabled="!canManageProject" />
-            </label>
-
-            <div class="grid gap-4 md:grid-cols-1">
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Timezone</span>
-                <input v-model.trim="form.timezone" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" required :disabled="!canManageProject" />
-              </label>
-            </div>
-
-            <div class="grid gap-4 md:grid-cols-2">
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Publisher name</span>
-                <input v-model.trim="form.publisherName" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" :disabled="!canManageProject" />
-              </label>
-              <label class="block space-y-2">
-                <span class="text-sm font-medium">Publisher URL</span>
-                <input v-model.trim="form.publisherUrl" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" type="url" :disabled="!canManageProject" />
-              </label>
-            </div>
-
-            <label class="block space-y-2">
-              <span class="text-sm font-medium">Default robots policy</span>
-              <select v-model="form.defaultRobotsPolicy" class="w-full rounded-md border border-[#bfcac3] px-3 py-2 dark:border-[#4b5650] dark:bg-[#171b18]" :disabled="!canManageProject">
-                <option value="index,follow">index,follow</option>
-                <option value="noindex,nofollow">noindex,nofollow</option>
-                <option value="noindex,follow">noindex,follow</option>
-              </select>
-            </label>
-
-            <button
-              v-if="canManageProject"
-              class="inline-flex items-center gap-2 rounded-md bg-[#165a4a] px-4 py-2 text-sm font-medium text-white hover:bg-[#10463a] disabled:opacity-60"
-              type="submit"
-              :disabled="saving || !canSave"
-            >
-              <LoaderCircle v-if="saving" class="h-4 w-4 animate-spin" />
-              <Save v-else class="h-4 w-4" />
-              Save settings
-            </button>
-          </form>
-
-          <div class="space-y-5">
-            <section class="rounded-lg border border-[#cfd8d1] bg-white p-5 shadow-sm dark:border-[#3f4843] dark:bg-[#202522]">
-              <div class="flex items-start gap-3">
-                <ShieldAlert class="mt-1 h-4 w-4 text-[#8a5b00]" />
-                <div>
-                  <p class="text-sm text-[#5d6a61] dark:text-[#aeb8b0]">Lifecycle</p>
-                  <h2 class="mt-1 text-lg font-semibold tracking-normal">Project status</h2>
-                </div>
-              </div>
-
-              <div class="mt-5 grid gap-2">
-                <button
-                  class="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#d6bd7a] px-3 text-sm font-medium text-[#7a4f00] hover:bg-[#fff7e4] disabled:opacity-60 dark:border-[#6b572e] dark:text-[#ffd98a] dark:hover:bg-[#2b2415]"
-                  type="button"
-                  :disabled="statusPending || !canManageProject || project?.status === 'suspended'"
-                  @click="setStatus('suspended')"
-                >
-                  <PauseCircle class="h-4 w-4" />
-                  Suspend
-                </button>
-                <button
-                  class="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#c9d4cc] px-3 text-sm font-medium hover:bg-[#eef5f1] disabled:opacity-60 dark:border-[#414a45] dark:hover:bg-[#2a302d]"
-                  type="button"
-                  :disabled="statusPending || !canManageProject || project?.status === 'archived'"
-                  @click="setStatus('archived')"
-                >
-                  <Archive class="h-4 w-4" />
-                  Archive
-                </button>
-              </div>
-            </section>
-
-            <section class="rounded-lg border border-[#cfd8d1] bg-white p-5 shadow-sm dark:border-[#3f4843] dark:bg-[#202522]">
-              <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="flex items-start gap-3">
-                  <ListChecks class="mt-1 h-4 w-4 text-[#3162a3]" />
-                  <div>
-                    <p class="text-sm text-[#5d6a61] dark:text-[#aeb8b0]">Deletion impact</p>
-                    <h2 class="mt-1 text-lg font-semibold tracking-normal">Dependencies</h2>
-                  </div>
-                </div>
-                <button
-                  class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#c9d4cc] hover:bg-[#eef5f1] disabled:opacity-50 dark:border-[#414a45] dark:hover:bg-[#2a302d]"
-                  type="button"
-                  title="Refresh deletion impact"
-                  aria-label="Refresh deletion impact"
-                  :disabled="impactPending || !canManageProject"
-                  @click="loadDeletionImpact"
-                >
-                  <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': impactPending }" />
-                </button>
-              </div>
-
-              <dl v-if="deletionImpact" class="mt-5 grid gap-3 text-sm">
-                <div v-for="item in impactRows" :key="item.label" class="flex items-center justify-between gap-4 rounded-md bg-[#f2f5f3] px-3 py-2 dark:bg-[#171b18]">
-                  <dt class="text-[#5d6a61] dark:text-[#aeb8b0]">{{ item.label }}</dt>
-                  <dd class="font-mono">{{ item.value }}</dd>
-                </div>
-              </dl>
-
-              <button
-                class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#d9b7aa] px-4 py-2 text-sm font-medium text-[#9b2d23] hover:bg-[#fff4f2] disabled:opacity-60 dark:border-[#6d352f] dark:text-[#ffc4bd] dark:hover:bg-[#2a1c1a]"
-                type="button"
-                :disabled="deleting || !canDeleteProject"
-                @click="deleteProject"
-              >
-                <LoaderCircle v-if="deleting" class="h-4 w-4 animate-spin" />
-                <Trash2 v-else class="h-4 w-4" />
-                Delete project
-              </button>
-            </section>
-          </div>
-        </div>
-      </div>
+  <div class="settings-page page-stack">
+    <div class="page-heading settings-heading">
+      <p>Manage domains, publishing defaults, and project status.</p>
+      <button class="button button--compact" type="button" :disabled="pending || mutationPending || impactPending" @click="refresh">
+        <RefreshCw :size="16" :class="{ spin: pending }" aria-hidden="true" />
+        Refresh
+      </button>
     </div>
-  </section>
+
+    <p v-if="errorMessage" class="ui-alert ui-alert--danger" role="alert">{{ errorMessage }}</p>
+    <p v-if="successMessage" class="ui-alert ui-alert--success" role="status">{{ successMessage }}</p>
+
+    <div v-if="pending" class="surface settings-loading" role="status" aria-busy="true">
+      <LoaderCircle class="spin" :size="18" aria-hidden="true" />
+      Loading project settings…
+    </div>
+
+    <div v-else-if="project" class="settings-layout">
+      <form class="surface settings-form" aria-label="Project configuration" @submit.prevent="saveProject">
+        <fieldset :disabled="!canManageProject || mutationPending">
+          <section class="settings-group" aria-labelledby="settings-general">
+            <h2 id="settings-general">General</h2>
+            <div class="settings-fields">
+              <label class="field">
+                <span>Project name</span>
+                <input v-model.trim="form.name" required>
+              </label>
+              <label class="field">
+                <span>Timezone</span>
+                <input v-model.trim="form.timezone" placeholder="UTC" required>
+              </label>
+              <label class="field settings-field-wide">
+                <span>Public project key</span>
+                <input class="settings-code" :value="project.publicProjectKey || ''" readonly>
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-group" aria-labelledby="settings-domains">
+            <h2 id="settings-domains">Domains and URLs</h2>
+            <div class="settings-fields">
+              <label class="field">
+                <span>Primary domain</span>
+                <input v-model.trim="form.primaryDomain" placeholder="example.com" autocapitalize="none" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Blog base path</span>
+                <input v-model.trim="form.blogBasePath" placeholder="/blog" autocapitalize="none" spellcheck="false" required>
+              </label>
+              <label class="field settings-field-wide">
+                <span>Verified domains</span>
+                <textarea v-model.trim="form.verifiedDomains" class="settings-code" rows="3" autocapitalize="none" spellcheck="false" aria-describedby="settings-domains-hint" />
+                <small id="settings-domains-hint">Enter one domain per line.</small>
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-group" aria-labelledby="settings-publishing">
+            <h2 id="settings-publishing">Publishing and SEO</h2>
+            <div class="settings-fields">
+              <label class="field">
+                <span>Publisher name</span>
+                <input v-model.trim="form.publisherName">
+              </label>
+              <label class="field">
+                <span>Publisher URL</span>
+                <input v-model.trim="form.publisherUrl" type="url" placeholder="https://example.com">
+              </label>
+              <label class="field settings-field-wide">
+                <span>Default robots policy</span>
+                <select v-model="form.defaultRobotsPolicy" aria-describedby="settings-robots-hint">
+                  <option value="index,follow">Index pages and follow links</option>
+                  <option value="noindex,nofollow">Do not index pages or follow links</option>
+                  <option value="noindex,follow">Do not index pages, but follow links</option>
+                </select>
+                <small id="settings-robots-hint">Sets the default search engine directives for this project.</small>
+              </label>
+            </div>
+          </section>
+        </fieldset>
+
+        <div class="settings-footer">
+          <small v-if="!canManageProject">Only project owners and admins can edit these settings.</small>
+          <button v-else class="button button--primary" type="submit" :disabled="mutationPending || !canSave">
+            <LoaderCircle v-if="saving" class="spin" :size="16" aria-hidden="true" />
+            <Save v-else :size="16" aria-hidden="true" />
+            {{ saving ? 'Saving…' : 'Save settings' }}
+          </button>
+        </div>
+      </form>
+
+      <aside class="settings-sidebar" aria-label="Project lifecycle">
+        <section class="surface settings-panel" aria-labelledby="settings-status">
+          <div class="settings-panel-heading">
+            <h2 id="settings-status">Project status</h2>
+            <span class="status-pill" :class="statusClass(project.status)">{{ project.status }}</span>
+          </div>
+          <div v-if="canManageProject" class="settings-actions">
+            <button class="button button--compact settings-suspend" type="button" :disabled="mutationPending || project.status === 'suspended'" @click="setStatus('suspended')">
+              <PauseCircle :size="16" aria-hidden="true" />Suspend
+            </button>
+            <button class="button button--compact" type="button" :disabled="mutationPending || project.status === 'archived'" @click="setStatus('archived')">
+              <Archive :size="16" aria-hidden="true" />Archive
+            </button>
+          </div>
+        </section>
+
+        <section v-if="canManageProject" class="surface settings-panel" aria-labelledby="settings-delete" :aria-busy="impactPending">
+          <div class="settings-panel-heading">
+            <h2 id="settings-delete">Delete project</h2>
+            <button class="icon-button settings-impact-refresh" type="button" title="Refresh deletion impact" aria-label="Refresh deletion impact" :disabled="impactPending || mutationPending" @click="loadDeletionImpact">
+              <RefreshCw :size="16" :class="{ spin: impactPending }" aria-hidden="true" />
+            </button>
+          </div>
+          <p>Review affected resources before permanently deleting this project.</p>
+          <p v-if="impactError" class="ui-alert ui-alert--danger" role="alert">{{ impactError }}</p>
+          <p v-else-if="impactPending" role="status">Checking deletion impact…</p>
+          <dl v-else-if="deletionImpact" class="settings-impact">
+            <div v-for="item in impactRows" :key="item.label">
+              <dt>{{ item.label }}</dt>
+              <dd>{{ item.value }}</dd>
+            </div>
+          </dl>
+          <small v-if="project.role !== 'project_owner'">Only project owners can delete this project.</small>
+          <small v-else-if="deletionImpact && !deletionImpact.canDelete">Remove content and publications and clear pending jobs before deleting this project.</small>
+          <button class="button settings-delete-action" type="button" :disabled="mutationPending || impactPending || !canDeleteProject" @click="deleteProject">
+            <LoaderCircle v-if="deleting" class="spin" :size="16" aria-hidden="true" />
+            <Trash2 v-else :size="16" aria-hidden="true" />
+            Delete project
+          </button>
+        </section>
+      </aside>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import {
   Archive,
-  ArrowLeft,
-  ListChecks,
   LoaderCircle,
-  LogOut,
   PauseCircle,
   RefreshCw,
   Save,
-  ShieldAlert,
   Trash2
 } from 'lucide-vue-next'
-
-type APIEnvelope<T> = {
-  data: T
-}
-
-type AdminProject = {
-  id: string
-  slug: string
-  name: string
-  status: string
-  publicProjectKey: string
-  primaryDomain?: string
-  verifiedDomains: string[]
-  blogBasePath: string
-  timezone: string
-  publisherName?: string
-  publisherUrl?: string
-  defaultRobotsPolicy: string
-  role: string
-  createdAt: string
-  updatedAt: string
-}
-
-type ProjectDeletionImpact = {
-  projectId: string
-  canDelete: boolean
-  activeApiKeys: number
-  activeMembers: number
-  contentItems: number
-  publishedPublications: number
-  scheduledPublications: number
-  redirects: number
-  assets: number
-  webhooks: number
-  pendingJobs: number
-}
+import type { AdminProject, ProjectDeletionImpact } from '~/composables/useAdminApi'
+import { normalizeAPIError, useAdminApi, useAdminProjectsState } from '~/composables/useAdminApi'
 
 const route = useRoute()
+const api = useAdminApi()
+const projects = useAdminProjectsState()
 const projectID = computed(() => {
   const value = route.params.projectId
   return Array.isArray(value) ? String(value[0] || '') : String(value || '')
@@ -274,6 +164,7 @@ const impactPending = ref(false)
 const deleting = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const impactError = ref('')
 
 const form = reactive({
   name: '',
@@ -289,10 +180,10 @@ const form = reactive({
 const canManageProject = computed(() => project.value?.role === 'project_owner' || project.value?.role === 'project_admin')
 const canDeleteProject = computed(() => project.value?.role === 'project_owner' && Boolean(deletionImpact.value?.canDelete))
 const canSave = computed(() => Boolean(form.name.trim() && form.blogBasePath.trim() && form.timezone.trim()))
+const mutationPending = computed(() => saving.value || statusPending.value || deleting.value)
 const impactRows = computed(() => {
   if (!deletionImpact.value) return []
   return [
-    { label: 'Can delete', value: deletionImpact.value.canDelete ? 'yes' : 'no' },
     { label: 'Active API keys', value: deletionImpact.value.activeApiKeys },
     { label: 'Active members', value: deletionImpact.value.activeMembers },
     { label: 'Content items', value: deletionImpact.value.contentItems },
@@ -309,13 +200,11 @@ onMounted(refresh)
 
 async function refresh() {
   pending.value = true
-  errorMessage.value = ''
+  clearMessages()
   try {
-    const response = await $fetch<APIEnvelope<AdminProject>>(`/api/v1/projects/${projectID.value}`, {
-      credentials: 'include'
-    })
+    const response = await api.getProject(projectID.value)
     setProject(response.data)
-    if (canManageProject.value) await loadDeletionImpact()
+    if (canManageProject.value) void loadDeletionImpact()
   } catch (error) {
     errorMessage.value = normalizeAPIError(error, 'Could not load project settings. Sign in again if your session has expired.')
   } finally {
@@ -324,17 +213,16 @@ async function refresh() {
 }
 
 async function saveProject() {
+  if (!canManageProject.value || !canSave.value || mutationPending.value) return
   saving.value = true
   clearMessages()
   try {
-    const csrfToken = await getCSRFToken()
-    const response = await $fetch<APIEnvelope<AdminProject>>(`/api/v1/projects/${projectID.value}`, {
-      method: 'PATCH',
-      credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken },
-      body: projectPatchBody()
+    const response = await api.updateProject(projectID.value, {
+      ...form,
+      verifiedDomains: [...new Set(form.verifiedDomains.split('\n').map(domain => domain.trim()).filter(Boolean))]
     })
     setProject(response.data)
+    updateProjectSummary(response.data)
     successMessage.value = 'Project settings saved.'
   } catch (error) {
     errorMessage.value = normalizeAPIError(error, 'Could not save project settings.')
@@ -344,21 +232,17 @@ async function saveProject() {
 }
 
 async function setStatus(status: 'suspended' | 'archived') {
-  if (!window.confirm(`${capitalize(status)} this project?`)) return
+  const action = status === 'suspended' ? 'suspend' : 'archive'
+  if (!window.confirm(`${action === 'suspend' ? 'Suspend' : 'Archive'} this project?`)) return
   statusPending.value = true
   clearMessages()
   try {
-    const csrfToken = await getCSRFToken()
-    const response = await $fetch<APIEnvelope<AdminProject>>(`/api/v1/projects/${projectID.value}/${status === 'suspended' ? 'suspend' : 'archive'}`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken },
-      body: {}
-    })
-    setProject(response.data)
+    const response = await api.projectAction(projectID.value, action)
+    project.value = response.data
+    updateProjectSummary(response.data)
     successMessage.value = `Project ${status}.`
   } catch (error) {
-    errorMessage.value = normalizeAPIError(error, `Could not ${status} project.`)
+    errorMessage.value = normalizeAPIError(error, `Could not ${action} project.`)
   } finally {
     statusPending.value = false
   }
@@ -366,29 +250,27 @@ async function setStatus(status: 'suspended' | 'archived') {
 
 async function loadDeletionImpact() {
   impactPending.value = true
+  impactError.value = ''
+  deletionImpact.value = null
   try {
-    const response = await $fetch<APIEnvelope<ProjectDeletionImpact>>(`/api/v1/projects/${projectID.value}/deletion-impact`, {
-      credentials: 'include'
-    })
+    const response = await api.projectDeletionImpact(projectID.value)
     deletionImpact.value = response.data
   } catch (error) {
-    errorMessage.value = normalizeAPIError(error, 'Could not load deletion impact.')
+    impactError.value = normalizeAPIError(error, 'Could not load deletion impact.')
   } finally {
     impactPending.value = false
   }
 }
 
 async function deleteProject() {
+  if (!canDeleteProject.value || impactPending.value || mutationPending.value) return
   if (!window.confirm(`Delete ${project.value?.name || 'this project'}? This cannot be undone.`)) return
   deleting.value = true
   clearMessages()
   try {
-    const csrfToken = await getCSRFToken()
-    await $fetch(`/api/v1/projects/${projectID.value}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken }
-    })
+    const id = projectID.value
+    await api.deleteProject(id)
+    projects.value = projects.value.filter(item => item.id !== id)
     await navigateTo('/projects')
   } catch (error) {
     errorMessage.value = normalizeAPIError(error, 'Could not delete project.')
@@ -409,84 +291,247 @@ function setProject(value: AdminProject) {
   form.defaultRobotsPolicy = value.defaultRobotsPolicy || 'index,follow'
 }
 
-function projectPatchBody() {
-  const body: Record<string, unknown> = {
-    name: form.name,
-    primaryDomain: form.primaryDomain,
-    verifiedDomains: splitLines(form.verifiedDomains),
-    blogBasePath: form.blogBasePath,
-    timezone: form.timezone,
-    publisherName: form.publisherName,
-    publisherUrl: form.publisherUrl,
-    defaultRobotsPolicy: form.defaultRobotsPolicy
-  }
-  return body
-}
-
-async function logout() {
-  try {
-    const csrfToken = await getCSRFToken()
-    await $fetch('/api/v1/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-CSRF-Token': csrfToken }
-    })
-  } finally {
-    await navigateTo('/')
-  }
-}
-
-async function getCSRFToken() {
-  const response = await $fetch<APIEnvelope<{ csrfToken: string }>>('/api/v1/auth/csrf', {
-    credentials: 'include'
-  })
-  return response.data.csrfToken
-}
-
-function splitLines(value: string) {
-  return cleanList(value.split('\n'))
-}
-
-function cleanList(values: string[]) {
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const value of values) {
-    const item = value.trim()
-    if (!item || seen.has(item)) continue
-    seen.add(item)
-    out.push(item)
-  }
-  return out
+function updateProjectSummary(value: AdminProject) {
+  projects.value = projects.value.map(item => item.id === value.id ? value : item)
 }
 
 function statusClass(status: string) {
   switch (status) {
     case 'active':
-      return 'bg-[#e0f3e9] text-[#165a4a] dark:bg-[#12382f] dark:text-[#aee4d0]'
+      return 'status-pill--success'
     case 'suspended':
-      return 'bg-[#fff0ce] text-[#7a4f00] dark:bg-[#3a2d12] dark:text-[#ffd98a]'
-    case 'archived':
-      return 'bg-[#e9edf4] text-[#40506a] dark:bg-[#252d3a] dark:text-[#c4d0e3]'
+      return 'status-pill--warning'
     default:
-      return 'bg-[#eef2ef] text-[#58625c] dark:bg-[#2a302d] dark:text-[#bec7c1]'
+      return ''
   }
-}
-
-function capitalize(value: string) {
-  return `${value.slice(0, 1).toUpperCase()}${value.slice(1)}`
 }
 
 function clearMessages() {
   errorMessage.value = ''
   successMessage.value = ''
 }
-
-function normalizeAPIError(error: unknown, fallback: string) {
-  if (typeof error === 'object' && error !== null && 'data' in error) {
-    const data = (error as { data?: { title?: string, detail?: string } }).data
-    return data?.detail || data?.title || fallback
-  }
-  if (error instanceof Error && error.message) return error.message
-  return fallback
-}
 </script>
+
+<style scoped>
+.settings-page {
+  max-width: 72rem;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+
+.settings-heading {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-heading button {
+  flex-shrink: 0;
+}
+
+.settings-layout,
+.settings-sidebar {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+}
+
+.settings-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.settings-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-group,
+.settings-footer,
+.settings-panel {
+  padding: 16px;
+}
+
+.settings-group + .settings-group,
+.settings-footer {
+  border-top: 1px solid var(--border);
+}
+
+.settings-group h2,
+.settings-panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+.settings-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.settings-field-wide {
+  grid-column: 1 / -1;
+}
+
+.settings-fields .field > span {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.settings-fields input,
+.settings-fields textarea,
+.settings-fields select {
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.settings-fields :disabled {
+  opacity: 0.72;
+}
+
+.settings-fields input[readonly] {
+  background: var(--surface-subtle) !important;
+}
+
+.settings-code {
+  font-family: ui-monospace, monospace;
+}
+
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-radius: 0 0 7px 7px;
+  background: var(--surface-subtle);
+}
+
+.settings-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.settings-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-panel > p,
+.settings-panel > small,
+.settings-form small {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.settings-panel > .ui-alert--danger {
+  color: var(--danger);
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-actions > button {
+  flex: 1;
+}
+
+.settings-suspend:not(:disabled):hover {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.settings-impact-refresh {
+  color: var(--text-soft);
+}
+
+.settings-impact-refresh:disabled {
+  opacity: 0.55;
+}
+
+.settings-impact {
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.settings-impact > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+}
+
+.settings-impact > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.settings-impact dt {
+  color: var(--text-soft);
+}
+
+.settings-impact dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-delete-action {
+  color: var(--danger);
+}
+
+.settings-delete-action:not(:disabled):hover {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.settings-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--text-soft);
+}
+
+@container (min-width: 34rem) {
+  .settings-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-group,
+  .settings-footer,
+  .settings-panel {
+    padding: 24px;
+  }
+}
+
+@container (min-width: 55rem) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 30%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: settings-spin 1s linear infinite;
+  }
+}
+
+@keyframes settings-spin {
+  to { transform: rotate(360deg); }
+}
+</style>
