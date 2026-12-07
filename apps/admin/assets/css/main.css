@@ -226,13 +226,18 @@ select {
 .project-switcher select {
   min-width: 0;
   width: 100%;
+  color-scheme: dark;
   appearance: none;
   border: 0;
-  outline: 0;
   background: transparent;
   color: #f8fafc;
   font-size: 14px;
   font-weight: 550;
+}
+
+.project-switcher option {
+  background-color: var(--sidebar-hover);
+  color: inherit;
 }
 
 .app-navigation {
